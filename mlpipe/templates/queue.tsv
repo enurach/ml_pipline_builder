@@ -1,0 +1,5 @@
+# name<TAB>args<TAB>reason   (tabs, not spaces; the reason is required: what changes against the baseline, and why)
+# One change per job. Order = priority. The file is re-read before every job, so lines can be appended any time.
+# Example:
+# base_s0	--model edgenext_x_small --epochs 20 --seed 0	baseline recipe
+# base_s1	--model edgenext_x_small --epochs 20 --seed 1	seed repeat of base_s0 to measure the noise floor

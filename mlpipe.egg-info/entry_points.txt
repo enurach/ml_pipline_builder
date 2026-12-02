@@ -1,0 +1,2 @@
+[console_scripts]
+mlpipe = mlpipe.cli:main

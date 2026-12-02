@@ -1,0 +1,82 @@
+# Project spec. The pipeline reads everything from here. `mlpipe check frame` fails while any value says TODO.
+project: TODO short name
+task: TODO one sentence - the decision the model makes and on what input
+decision: TODO what happens with the model output (e.g. reject the photo)
+owner: TODO who decides policy, budget and threshold
+policy_doc: PROJECT.md              # label policy with an example image per edge case
+
+baseline:
+  name: TODO what runs today
+  latency_ms: null                  # measured with the protocol below
+
+constraints:
+  latency_ms: {budget: TODO, hard: TODO}   # ideal and hard limit, model only
+  latency_protocol: "onnxruntime CPU, 1 pinned core, 1 thread, 1 process, batch 1, median and p95, decode excluded"
+  pin_core: 0
+
+data:
+  splits: data/splits.csv           # one row per item, written by ONE script with argparse and --dry-run
+  root: ""                          # prefix for the path column
+  columns:                          # column names in the splits file
+    uid: uid
+    path: path
+    group: subject_id               # subject or session: the unit that must not cross splits
+    split: split                    # train / val / test
+    test_set: test_set              # name of the test set (test rows)
+    label_src: label_src            # human / pseudo / consensus / ai
+    source: dataset
+  extra_group_cols: []              # more ids that must not cross splits (e.g. session_id, detection_id)
+  selection_split: val              # the only split used to compare runs
+  test_split: test
+  test_label_sources: [human]       # label sources allowed in test sets
+  main_test_set: TODO the production-like test set
+  max_missing_frac: 0.0             # share of listed files allowed to be missing on disk
+
+heads:                              # one entry per model output
+  - name: TODO
+    main: true                      # the head used to rank runs
+    type: binary                    # binary | regression | multiclass
+    label_col: label                # column in the splits file (binary: 1 = positive, 0 = negative, other = ignored)
+    pred_col: prob                  # column in every predictions CSV (binary: P(positive))
+    positive: TODO what label 1 means = the condition that gets rejected
+    budget: FRR                     # the error held fixed: FRR (negatives flagged) or FAR (positives missed)
+    operating_points: [0.01, 0.003] # budgets; the first one ranks the runs
+  # - {name: age, type: regression, label_col: age, pred_col: age_pred}
+
+selection:
+  budget_slack: 2.0                 # a run is not eligible if its measured budget error is over slack x budget
+  min_auc: 0.6                      # ... or if it is close to random (collapsed)
+
+evaluation:
+  threshold_protocol: split_half    # split_half: threshold on one half of the groups, measured on the other
+                                    # val: threshold from the selection split, measured on the test set
+
+train:                              # contract for the training script: see PIPELINE.md, "Training script contract"
+  cmd: "python scripts/train.py --name {name} {base_args} {args}"
+  base_args: ""
+  runs_dir: runs
+  done_file: preds_test.csv         # written last by the training script
+  gpu: {index: 0, need_free_mb: 8000, oom_retry_s: 600, oom_retries: 3}
+
+models:                             # other models shown in the final table (prediction CSVs on the test split)
+  baseline: {test: data/baseline_preds_test.csv}
+
+artifacts:
+  onnx: "{runs}/{best}/model.onnx"
+
+commands:                           # project scripts run by `mlpipe run <stage>` before the stage's checks
+  input: []                         # e.g. python scripts/recrop.py ... ; python scripts/check_preprocess.py ...
+  export: []                        # e.g. python scripts/export_onnx.py --run {runs}/{best}
+  package: []
+  service: []
+
+handoffs:                           # pairs of prediction CSVs that must agree (max |diff| <= tol, 0 decision flips)
+  input:   {ref: "TODO preds from cached crops", other: "TODO preds from original photos", tol: 0.01}
+  export:  {ref: "{runs}/{best}/preds_test.csv", other: "{runs}/{best}/preds_test_onnx.csv", tol: 1.0e-4}
+  package: {ref: "{runs}/{best}/preds_test_onnx.csv", other: "{runs}/{best}/preds_test_package.csv", tol: 1.0e-4}
+  service: {ref: "{runs}/{best}/preds_test_package.csv", other: "{runs}/{best}/preds_service.csv", tol: 1.0e-4, min_n: 3}
+
+reports:
+  docs: []                          # markdown/text documents whose numbers must be traceable
+  sources: ["reports/results/*.csv", "reports/results/*.json"]
+  allow_numbers: []                 # numbers that need no source (e.g. version numbers)

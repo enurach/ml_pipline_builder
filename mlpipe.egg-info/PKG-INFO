@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: mlpipe
+Version: 0.1.0
+Summary: Gated pipeline for model projects
+Requires-Python: >=3.9
+Requires-Dist: numpy
+Requires-Dist: pandas
+Requires-Dist: pyyaml
+Requires-Dist: tabulate
+Provides-Extra: onnx
+Requires-Dist: onnxruntime; extra == "onnx"
